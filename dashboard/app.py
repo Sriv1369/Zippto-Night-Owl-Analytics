@@ -162,6 +162,7 @@ night_delivered = delivered[
     delivered["hour_band"] == "Night"
 ]
 
+
 night_share = (
     len(night_delivered) / total_delivered * 100
     if total_delivered > 0 else 0
@@ -172,10 +173,24 @@ night_aov = (
     if len(night_delivered) > 0 else 0
 )
 
+# Reference fully-loaded night contribution margin per order
+city_night_cm = {
+    "Hyderabad": -54.67,
+    "Gurugram": -53.49,
+    "Mumbai": -12.34,
+    "Bengaluru": -4.69
+}
+
+if selected_city == "All":
+    night_cm_per_order = -24.36
+else:
+    night_cm_per_order = city_night_cm.get(selected_city, -24.36)
+
 col1.metric("Total Delivered Orders", f"{total_delivered:,}")
 col2.metric("Night Order Share", f"{night_share:.2f}%")
 col3.metric("Night Average Order Value", f"₹{night_aov:.2f}")
-col4.metric("Night Contribution Margin", "See unit economics below")
+col4.metric("Night Contribution Margin", f"₹{night_cm_per_order:.2f}")
+
 st.divider()
 
 st.header("Day vs Night Orders")
@@ -281,7 +296,7 @@ st.header("Day vs Night Average Order Value")
 
 aov_data = pd.DataFrame({
     "Period": ["Day", "Night"],
-    "Average Order Value": [575.30, 475.08]
+    "Average Order Value": [575.30, night_aov]
 })
 
 aov_chart = alt.Chart(aov_data).mark_bar().encode(
