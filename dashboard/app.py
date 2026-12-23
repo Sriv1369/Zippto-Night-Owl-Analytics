@@ -1,3 +1,4 @@
+
 import streamlit as st
 import pandas as pd
 import altair as alt
@@ -59,7 +60,6 @@ st.set_page_config(
     layout="wide"
 )
 
-
 # Dashboard title
 st.title("🌙 Zippto Night Owl Analytics")
 
@@ -70,14 +70,48 @@ st.write(
     "delivery performance, contribution margins and customer behavior."
 )
 st.divider()
+
 st.header("Dashboard Filters")
+
+# -----------------------------------------
+# PREPARE WEEK AND HOUR COLUMNS
+# -----------------------------------------
+
+launch_date = pd.Timestamp("2026-09-28 00:00:00")
+
+orders["week"] = (
+    orders["created_at"]
+    .dt.to_period("W")
+    .astype(str)
+)
+
+orders["hour_band"] = np.where(
+    orders["created_at"].dt.hour.between(0, 3),
+    "Night",
+    "Day"
+)
+
+# Only show weeks from launch onwards
+launch_orders = orders[
+    orders["created_at"] >= launch_date
+]
+
+available_weeks = sorted(
+    launch_orders["week"].dropna().unique().tolist()
+)
+
+# -----------------------------------------
+# DASHBOARD FILTERS
+# -----------------------------------------
 
 col1, col2, col3, col4 = st.columns(4)
 
 with col1:
     selected_city = st.selectbox(
         "City",
-        ["All"] + sorted(orders["city"].dropna().unique().tolist())
+        ["All"] + sorted(
+            orders["city"].dropna().unique().tolist()
+        )
     )
 
 with col2:
@@ -87,11 +121,9 @@ with col2:
     )
 
 with col3:
-    orders["week"] = orders["created_at"].dt.to_period("W").astype(str)
-
     selected_week = st.selectbox(
         "Week",
-        ["All"] + sorted(orders["week"].dropna().unique().tolist())
+        ["All"] + available_weeks
     )
 
 with col4:
@@ -99,17 +131,13 @@ with col4:
         "Experiment Group",
         ["All", "control", "free_delivery"]
     )
+
 # -----------------------------------------
 # APPLY DASHBOARD FILTERS
 # -----------------------------------------
 
-orders["hour_band"] = np.where(
-    orders["created_at"].dt.hour.between(0, 3),
-    "Night",
-    "Day"
-)
 filtered_orders = orders[
-    orders["created_at"] >= pd.Timestamp("2026-09-28 00:00:00")
+    orders["created_at"] >= launch_date
 ].copy()
 
 if selected_city != "All":
@@ -132,6 +160,10 @@ if selected_group != "All":
         filtered_orders["experiment_group"] == selected_group
     ]
 
+# -----------------------------------------
+# END DASHBOARD FILTERS
+# -----------------------------------------
+
 st.divider()
 
 st.success("Welcome to the Zippto Night Owl Analytics Dashboard!")
@@ -149,6 +181,7 @@ delivered = filtered_orders[
 ]
 
 total_delivered = len(delivered)
+
 test_mask = (
     delivered["is_test"]
     .astype(str)
@@ -157,11 +190,9 @@ test_mask = (
     .isin(["true", "1", "yes"])
 )
 
-
 night_delivered = delivered[
     delivered["hour_band"] == "Night"
 ]
-
 
 night_share = (
     len(night_delivered) / total_delivered * 100
@@ -173,23 +204,25 @@ night_aov = (
     if len(night_delivered) > 0 else 0
 )
 
-# Reference fully-loaded night contribution margin per order
+# Updated fully-loaded night contribution margin per order
 city_night_cm = {
-    "Hyderabad": -54.67,
-    "Gurugram": -53.49,
-    "Mumbai": -12.34,
-    "Bengaluru": -4.69
+    "Hyderabad": -53.96,
+    "Gurugram": -52.41,
+    "Mumbai": -10.43,
+    "Bengaluru": -2.68
 }
 
-if selected_city == "All":
-    night_cm_per_order = -24.36
+if selected_hour == "Day":
+    night_cm_display = "N/A"
+elif selected_week != "All" or selected_group != "All":
+    night_cm_display = "N/A"
 else:
-    night_cm_per_order = city_night_cm.get(selected_city, -24.36)
+    night_cm_display = f"₹{city_night_cm.get(selected_city, -22.78):.2f}"
 
 col1.metric("Total Delivered Orders", f"{total_delivered:,}")
 col2.metric("Night Order Share", f"{night_share:.2f}%")
 col3.metric("Night Average Order Value", f"₹{night_aov:.2f}")
-col4.metric("Night Contribution Margin", f"₹{night_cm_per_order:.2f}")
+col4.metric("Night Contribution Margin", night_cm_display)
 
 st.divider()
 
@@ -271,7 +304,7 @@ ax.legend(
     bbox_to_anchor=(0.5, -0.08),
     ncol=2,
     frameon=False,
-fontsize=7
+    fontsize=7
 )
 
 ax.set_title(
@@ -289,7 +322,9 @@ col1, col2, col3 = st.columns([1, 2, 1])
 
 with col2:
     st.pyplot(fig, use_container_width=False, width=150)
+
 plt.close(fig)
+
 st.divider()
 
 st.header("Day vs Night Average Order Value")
@@ -322,7 +357,9 @@ aov_chart = alt.Chart(aov_data).mark_bar().encode(
 )
 
 st.altair_chart(aov_chart, use_container_width=True)
+
 st.divider()
+
 st.header("On-time Delivery Performance")
 
 # Delivery performance values
@@ -395,12 +432,16 @@ col1, col2, col3 = st.columns([1, 2, 1])
 
 with col2:
     st.pyplot(fig, use_container_width=False, width=400)
+
 plt.close(fig)
+
 st.divider()
+
 st.header("Day vs Night Contribution Margin")
 
-day_cm = 94.88
-night_cm = -24.36
+# Updated contribution margin per order
+day_cm = 97.17
+night_cm = -22.78
 
 values = [abs(day_cm), abs(night_cm)]
 colors = ["#FF600A", "#000080"]
@@ -468,12 +509,15 @@ with col2:
     st.pyplot(fig, use_container_width=False, width=400)
 
 plt.close(fig)
+
 st.divider()
+
 st.header("City-wise Night Contribution Margin")
 
+# Updated city contribution margins
 city_data = pd.DataFrame({
     "City": ["Hyderabad", "Gurugram", "Mumbai", "Bengaluru"],
-    "Contribution Margin": [-54.67, -53.49, -12.34, -4.69],
+    "Contribution Margin": [-53.96, -52.41, -10.43, -2.68],
     "Color": ["#C98FEA", "#F59FC0", "#FBBB6C", "#98ED85"]
 })
 
@@ -544,6 +588,7 @@ with col2:
 plt.close(fig)
 
 st.divider()
+
 st.header("Night Customer Retention")
 
 st.html("""
@@ -599,7 +644,9 @@ st.html("""
     </div>
 </div>
 """)
+
 st.divider()
+
 st.header("Day vs Night Refund Rate")
 
 # Refund rate values
@@ -706,11 +753,19 @@ with col2:
     st.pyplot(fig, use_container_width=True)
 
 plt.close(fig)
-st.markdown("<p style='text-align:center; color:#795548; font-size:20px; font-weight:bold;'>Difference: +0.91 percentage points</p>", unsafe_allow_html=True)
+
+st.markdown(
+    "<p style='text-align:center; color:#795548; font-size:20px; "
+    "font-weight:bold;'>Difference: +0.91 percentage points</p>",
+    unsafe_allow_html=True
+)
 
 st.divider()
+
 st.header("Night Free-Delivery Experiment Impact")
+
 from mpl_toolkits.mplot3d import Axes3D
+
 # Experiment results
 control_value = 0.65
 free_delivery_value = 0.75
@@ -721,7 +776,8 @@ fig = plt.figure(figsize=(7, 2.5))
 ax = fig.add_subplot(111, projection="3d")
 
 fig.patch.set_facecolor("#F5F0E6")
-ax.set_facecolor("#F5F0E6") 
+ax.set_facecolor("#F5F0E6")
+
 # 3D rising arrow
 ax.quiver(
     0, 0, 0,
@@ -738,22 +794,39 @@ ax.scatter(
     s=180,
     depthshade=True
 )
-# Control and Free Delivery labels
-ax.text(0, 0, -0.25, "CONTROL\n0.65", color="#795548",
-        fontsize=8, ha="center", fontweight="bold")
 
-ax.text(2, 0, 1.2, "FREE DELIVERY\n0.75", color="#795548",
-        fontsize=8, ha="center", fontweight="bold")
+# Control and Free Delivery labels
+ax.text(
+    0, 0, -0.25,
+    "CONTROL\n0.65",
+    color="#795548",
+    fontsize=8,
+    ha="center",
+    fontweight="bold"
+)
+
+ax.text(
+    2, 0, 1.2,
+    "FREE DELIVERY\n0.75",
+    color="#795548",
+    fontsize=8,
+    ha="center",
+    fontweight="bold"
+)
 
 # Lift percentage
-ax.text(1, 0, 1.85, "+14.85% LIFT",
-        color="#D4AF37",
-        fontsize=10,
-        ha="center",
-        fontweight="bold")
+ax.text(
+    1, 0, 1.85,
+    "+14.85% LIFT",
+    color="#D4AF37",
+    fontsize=10,
+    ha="center",
+    fontweight="bold"
+)
+
 ax.set_xlim(-0.5, 2.5)
 ax.set_ylim(-0.5, 0.5)
-ax.set_zlim(-0.0, 1.6 )
+ax.set_zlim(-0.0, 1.6)
 
 ax.view_init(elev=20, azim=-65)
 ax.axis("off")
@@ -768,12 +841,19 @@ with col2:
 
 plt.close(fig)
 
-
 st.divider()
+
 st.header("City-wise Net GMV Comparison")
 
+# Updated net GMV values, in crore rupees
 cities = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
-gmv_values = [3.21, 2.92, 1.70, 1.68]
+
+gmv_values = [
+    3.211988875,
+    2.916102459,
+    1.701391402,
+    1.681298089
+]
 
 colors = [
     "#D4AF37",
@@ -790,9 +870,6 @@ ax.set_facecolor("#F5F0E6")
 
 x_positions = [0, 1.5, 3, 4.5]
 
-# Base platform
-
-
 # Draw podium blocks and values
 for i in range(4):
     x = x_positions[i]
@@ -806,7 +883,6 @@ for i in range(4):
         edgecolor="#FFFFFF",
         linewidth=0.5
     )
-
 
 ax.set_xlim(-0.5, 5.8)
 ax.set_ylim(-0.5, 1.5)
@@ -851,6 +927,7 @@ for i, col in enumerate(label_cols):
         )
 
 st.divider()
+
 st.header("Data Cleaning & Quality Summary")
 
 st.html("""
