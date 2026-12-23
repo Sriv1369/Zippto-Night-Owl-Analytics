@@ -147,24 +147,29 @@ The cleaned dataset was saved as `data/processed/cleaned_orders.csv`.
 
 ## 7. Business Questions, Answers and Query Logic
 
-All 12 business questions were analysed using Python and Pandas.
+All 12 business questions were analysed using Python and Pandas. The expressions below document the calculation logic for each question. Where an executable implementation was verified in the project scripts, the corresponding script and line range are listed. Where the available scripts did not expose the original executable calculation, the expression is identified as calculation logic rather than represented as a verified code extract.
 
-The executable analysis is available in `src/02_unit_economics.py`.
+| No. | Business Question | Query / Calculation Logic | Result | Implementation Reference |
+|---|---|---|---|---|
+| 1 | Total delivered orders after cleaning | `delivered = orders[orders["status"].str.strip().str.upper() == "DELIVERED"]`; `total_delivered = len(delivered)` | **316,981 orders** | Calculation expression documented here; no verified implementation reference for this all-time count. |
+| 2 | Net GMV by city since launch | `net_gmv_by_city = delivered_since_launch.groupby("city")["gmv"].sum()`; refund rows are retained as negative GMV in the net total. | Bengaluru: ₹3.21 Cr; Mumbai: ₹2.92 Cr; Gurugram: ₹1.70 Cr; Hyderabad: ₹1.68 Cr | `src/02_unit_economics.py`, lines 119–129 |
+| 3 | Night order share | `night_share = len(night_delivered) / len(delivered_since_launch) * 100`; night is 00:00–03:59 IST. | **16.89%** | `src/02_unit_economics.py`, lines 143–163 |
+| 4 | Average order value | For each period: `AOV = delivered_orders.groupby("hour_band")["gmv"].mean()`; Day and Night are calculated separately. | Day: ₹575.30; Night: ₹475.08 | Calculation definition documented here; the available dashboard displays the Day value as a fixed figure and calculates the Night value from the filtered data. |
+| 5 | On-time delivery percentage | `on_time_rate = (deliveries_completed_within_promised_time / total_deliveries) * 100`; calculate separately for Day and Night. | Day: 66.58%; Night: 80.31% | Calculation definition documented here; the available dashboard displays these reported percentages as fixed values. |
+| 6 | Contribution margin per order | `CM = 0.22 * (GMV - discount) + delivery_fee - rider_cost - packaging_cost - allocated_night_store_cost`; `CM_per_order = total_CM / delivered_orders`. | Day: ₹97.17; Night: -₹22.78 | `src/02_unit_economics.py`, lines 230–236, 349–352 and 458–471 |
+| 7 | City with the most negative night contribution margin | Group night orders by city, subtract each city's allocated fixed store cost, then divide total city CM by its night delivered-order count. | **Hyderabad: -₹53.96 per order** | `src/02_unit_economics.py`, lines 410–451 |
+| 8 | Night customer repeat rate | `night_orders_per_customer = night_delivered.groupby("customer_id")["order_id"].count()`; `repeat_rate = (night_orders_per_customer.ge(2).sum() / night_orders_per_customer.ge(1).sum()) * 100`. | **85.72%** | Calculation definition documented here; the available dashboard displays the verified customer counts and rate as fixed values. |
+| 9 | Refund rate | `refund_rate = abs(refund_gmv) / delivered_gmv * 100`, calculated separately for Day and Night using the original order period. | Day: 1.81%; Night: 2.72% | Calculation definition documented here; the available dashboard displays the reported percentages as fixed values. |
+| 10 | Duplicate order rows removed | `total_duplicates_removed = exact_duplicate_rows_removed + duplicate_order_id_rows_removed`; `1,133 + 2,569 = 3,702`. | **3,702 rows** | `src/02_data_cleaning.py`, lines 22–71 |
+| 11 | Raw UTC timestamp rows | Count raw legacy POS records whose source timestamps are stored in UTC: `utc_rows = (raw_orders["source_system"] == "legacy_pos").sum()`. | **102,224 rows** | `src/02_data_cleaning.py`, lines 122–133 |
+| 12 | Free-delivery experiment | `control_frequency = control_night_orders / control_assigned_customers`; `free_frequency = free_night_orders / free_assigned_customers`; `lift = (free_frequency / control_frequency - 1) * 100`. | Control: 0.6501; Free delivery: 0.7467; Lift: **14.85%** | `src/04_experiment_analysis.py`, lines 71–126 |
 
-| No. | Business Question | Calculation Logic | Result |
-|---|---|---|---|
-| 1 | Total delivered orders after cleaning | Count records where status = DELIVERED. | **316,981 orders** |
-| 2 | Net GMV by city since launch | Aggregate delivered and refunded GMV by city, retaining negative refund values. | Bengaluru: ₹3.21 Cr; Mumbai: ₹2.92 Cr; Gurugram: ₹1.70 Cr; Hyderabad: ₹1.68 Cr |
-| 3 | Night order share | Night delivered orders ÷ total delivered orders since launch × 100. | **16.89%** |
-| 4 | Average order value | Average GMV grouped by day and night. | Day: ₹575.30; Night: ₹475.08 |
-| 5 | On-time delivery percentage | Deliveries completed within promised minutes ÷ total deliveries × 100. | Day: 66.58%; Night: 80.31% |
-| 6 | Contribution margin per order | Net revenue minus rider, packaging and allocated night-store costs. | Day: ₹97.17; Night: -₹22.78 |
-| 7 | City with the most negative night contribution margin | Calculate city-wise night contribution margin after fixed-cost allocation. | **Hyderabad: -₹53.96 per order** |
-| 8 | Night customer repeat rate | Customers with at least two night orders ÷ customers with at least one night order × 100. | **85.72%** |
-| 9 | Refund rate | Refund GMV relative to delivered GMV, grouped by original order period. | Day: 1.81%; Night: 2.72% |
-| 10 | Duplicate order rows removed | Reconcile exact duplicates and duplicate order IDs. | **3,702 rows** |
-| 11 | Raw UTC timestamp rows | Count raw legacy POS records. | **102,224 rows** |
-| 12 | Free-delivery experiment | Compare night orders per assigned customer between experiment groups. | Control: 0.6501; Free delivery: 0.7467; Lift: **14.85%** |
+**Query interpretation and reproducibility notes**
+
+- Q1–Q3 and Q6–Q7 refer to the unit-economics analysis script. Q10–Q11 refer to the data-cleaning script. Q12 refers to the experiment analysis script.
+- Q4, Q5, Q8 and Q9 are documented as calculation expressions because the available `app.py` and `03_business_summary.py` files show the reported outputs but do not contain the original executable calculations for those metrics. The dashboard displays some of these figures as fixed values.
+- The expressions document the intended metric definitions; they should not be mistaken for verbatim source-code extracts.
+- The latest validated unit-economics outputs are used in this report. Older figures printed by `03_business_summary.py` are not used where they conflict with the latest analysis.
 
 ### 7.1 City-wise Net GMV
 
@@ -438,6 +443,8 @@ Instead, the business should evaluate:
 
 The results should be monitored alongside fully loaded contribution margin before scaling the promotion.
 
+<div style="page-break-before: always;"></div>
+
 ## 10. CFO Memo – Night Operations Business Review
 
 **To:** Chief Financial Officer, Zippto  
@@ -445,42 +452,37 @@ The results should be monitored alongside fully loaded contribution margin befor
 
 ### Executive Summary
 
-The analysis of night operations (12 AM–4 AM IST) reveals that late-night demand is meaningful, but the current operating model is not financially sustainable at the contribution-margin level.
+Late-night demand is meaningful, but the current operating model is not financially sustainable at the contribution-margin level.
 
 ### Key Findings
 
 - Night orders account for **16.89%** of delivered orders since launch.
-- Night average order value is **₹475.08**, compared with ₹575.30 during the day.
-- Night on-time delivery performance is **80.31%**.
+- Night AOV is **₹475.08**, compared with ₹575.30 during the day.
+- Night on-time delivery is **80.31%**.
 - Night customer repeat rate is **85.72%**.
-- Night contribution margin is **-₹22.78 per order**, compared with ₹97.17 during the day.
+- Night CM is **-₹22.78 per order**, compared with ₹97.17 during the day.
 - Total night contribution after fixed store costs is **-₹6,68,313.43**.
-- Night fixed store costs amount to **₹20,97,600** across 16 night-enabled stores and 57 night periods.
-- Hyderabad records the weakest city-level night contribution at -₹53.96 per order.
-- Free delivery increased night order frequency by **14.85%**, but variable contribution per assigned customer decreased by approximately ₹12.48.
+- Fixed night store costs are **₹20,97,600** across 16 stores and 57 night periods.
+- Hyderabad has the weakest city-level night CM at **-₹53.96 per order**.
+- Free delivery increased night order frequency by **14.85%**, but reduced variable contribution by approximately **₹12.48 per assigned customer**.
 
 ### Financial Assessment
 
-Although night operations attract repeat customers and generate meaningful order volume, the negative contribution margin indicates that current revenue is insufficient to cover the associated operating costs.
-
-The free-delivery experiment also indicates that increasing order frequency alone does not guarantee improved financial performance.
+Night operations attract repeat customers and generate meaningful order volume. However, revenue is insufficient to cover the associated operating costs. The free-delivery experiment also shows that increased order frequency does not necessarily improve financial performance.
 
 ### Recommendations
 
 1. Review night operations in Hyderabad and Gurugram first.
-2. Improve average order value through suitable product combinations and minimum basket thresholds.
+2. Improve AOV through suitable product combinations and minimum basket thresholds.
 3. Optimise rider allocation during low-demand night hours.
-4. Avoid blanket free-delivery promotions; test targeted incentives instead.
-5. Monitor hourly contribution, refund rates and store-level operating costs regularly.
+4. Avoid blanket free-delivery promotions; test targeted incentives.
+5. Monitor hourly contribution, refunds and store operating costs.
 
 ### Final Decision
 
-Continue evaluating night operations rather than expanding them indiscriminately.
-
-Prioritise improving contribution margin per order and validate targeted interventions before scaling.
+Continue evaluating night operations rather than expanding indiscriminately. Improve contribution margin per order and validate targeted interventions before scaling.
 
 **Conclusion:** Night demand is promising, but profitability must improve before wider expansion is justified.
-
 ## 11. AI Usage and Judgment
 
 ### 11.1 Where AI Helped
