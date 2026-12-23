@@ -157,10 +157,6 @@ test_mask = (
     .isin(["true", "1", "yes"])
 )
 
-st.write("DEBUG - Delivered test orders:", test_mask.sum())
-st.write("DEBUG - Total rows after launch filter:", len(filtered_orders))
-st.write("DEBUG - Status counts:", filtered_orders["status"].value_counts())
-st.write("DEBUG - Delivered rows:",len(delivered))
 
 night_delivered = delivered[
     delivered["hour_band"] == "Night"
