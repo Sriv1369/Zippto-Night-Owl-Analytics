@@ -154,28 +154,31 @@ The executable analysis is available in `src/02_unit_economics.py`.
 | No. | Business Question | Calculation Logic | Result |
 |---|---|---|---|
 | 1 | Total delivered orders after cleaning | Count records where status = DELIVERED. | **316,981 orders** |
-| 2 | GMV by city since launch | Aggregate delivered order GMV by city. | Bengaluru: ₹3.21 Cr; Mumbai: ₹2.92 Cr; Gurugram: ₹1.70 Cr; Hyderabad: ₹1.68 Cr |
+| 2 | Net GMV by city since launch | Aggregate delivered and refunded GMV by city, retaining negative refund values. | Bengaluru: ₹3.21 Cr; Mumbai: ₹2.92 Cr; Gurugram: ₹1.70 Cr; Hyderabad: ₹1.68 Cr |
 | 3 | Night order share | Night delivered orders ÷ total delivered orders since launch × 100. | **16.89%** |
 | 4 | Average order value | Average GMV grouped by day and night. | Day: ₹575.30; Night: ₹475.08 |
 | 5 | On-time delivery percentage | Deliveries completed within promised minutes ÷ total deliveries × 100. | Day: 66.58%; Night: 80.31% |
-| 6 | Contribution margin per order | Net revenue minus rider, packaging and allocated night-store costs. | Day: ₹94.88; Night: -₹24.36 |
-| 7 | City with the most negative night contribution margin | Calculate city-wise night contribution margin after fixed-cost allocation. | **Hyderabad: -₹54.67 per order** |
+| 6 | Contribution margin per order | Net revenue minus rider, packaging and allocated night-store costs. | Day: ₹97.17; Night: -₹22.78 |
+| 7 | City with the most negative night contribution margin | Calculate city-wise night contribution margin after fixed-cost allocation. | **Hyderabad: -₹53.96 per order** |
 | 8 | Night customer repeat rate | Customers with at least two night orders ÷ customers with at least one night order × 100. | **85.72%** |
 | 9 | Refund rate | Refund GMV relative to delivered GMV, grouped by original order period. | Day: 1.81%; Night: 2.72% |
 | 10 | Duplicate order rows removed | Reconcile exact duplicates and duplicate order IDs. | **3,702 rows** |
 | 11 | Raw UTC timestamp rows | Count raw legacy POS records. | **102,224 rows** |
 | 12 | Free-delivery experiment | Compare night orders per assigned customer between experiment groups. | Control: 0.6501; Free delivery: 0.7467; Lift: **14.85%** |
 
-### 7.1 City-wise GMV
+### 7.1 City-wise Net GMV
 
-| Rank | City | GMV |
+Net GMV includes delivered and refunded transaction values, with refunds retained as negative GMV.
+
+| Rank | City | Net GMV |
 |---:|---|---:|
 | 1 | Bengaluru | ₹3.21 Cr |
 | 2 | Mumbai | ₹2.92 Cr |
 | 3 | Gurugram | ₹1.70 Cr |
 | 4 | Hyderabad | ₹1.68 Cr |
+| | **Total** | **₹9.51 Cr** |
 
-Bengaluru records the highest GMV, followed by Mumbai, Gurugram and Hyderabad.
+Bengaluru records the highest net GMV, followed by Mumbai, Gurugram and Hyderabad.
 
 ### 7.2 Day vs Night Performance
 
@@ -183,21 +186,21 @@ Bengaluru records the highest GMV, followed by Mumbai, Gurugram and Hyderabad.
 |---|---:|---:|
 | Average Order Value | ₹575.30 | ₹475.08 |
 | On-time Delivery | 66.58% | 80.31% |
-| Contribution Margin per Order | ₹94.88 | -₹24.36 |
+| Contribution Margin per Order | ₹97.17 | -₹22.78 |
 | Refund Rate | 1.81% | 2.72% |
 
 Night orders account for 16.89% of delivered orders since launch.
 
-Although night deliveries have a higher on-time percentage, night AOV is lower and the contribution margin is negative.
+Although night deliveries have a higher on-time percentage, night AOV is lower and the fully loaded contribution margin is negative.
 
 ### 7.3 Night Contribution Margin by City
 
 | City | Night Contribution Margin per Order |
 |---|---:|
-| Hyderabad | -₹54.67 |
-| Gurugram | -₹53.49 |
-| Mumbai | -₹12.34 |
-| Bengaluru | -₹4.69 |
+| Hyderabad | -₹53.96 |
+| Gurugram | -₹52.41 |
+| Mumbai | -₹10.43 |
+| Bengaluru | -₹2.68 |
 
 Hyderabad has the most negative night contribution margin, followed by Gurugram.
 
@@ -255,38 +258,70 @@ Night store costs were included even when a night-enabled store received zero or
 
 | Cost Component | Value |
 |---|---:|
-| Calendar nights analysed | 56 |
+| Calendar night periods analysed | 57 |
 | Night-enabled stores | 16 |
 | Cost per store per night | ₹2,300 |
-| Total fixed night store cost | ₹20,60,800 |
+| Total fixed night store cost | ₹20,97,600 |
 
-This approach prevents the analysis from ignoring the cost of maintaining night operations on nights with zero orders.
+Calculation:
 
-### 8.3 Day vs Night Contribution Margin
+**16 × 57 × ₹2,300 = ₹20,97,600**
+
+Zero-order store-nights were included so that the analysis accounts for the cost of maintaining night operations even when a store receives no orders.
+
+### 8.3 Overall Night Contribution Calculation
+
+| Cost or Revenue Component | Amount |
+|---|---:|
+| Night GMV | ₹1,39,40,154.26 |
+| Night discounts | ₹3,18,078.94 |
+| Night delivery fees | ₹3,39,725.00 |
+| Night rider costs | ₹17,01,894.00 |
+| Night packaging costs | ₹2,05,401.00 |
+| Contribution before fixed store cost | ₹14,29,286.57 |
+| Night fixed store cost | ₹20,97,600.00 |
+| **Night contribution after fixed store cost** | **-₹6,68,313.43** |
+
+The night operation generated positive contribution before fixed store costs, but the fixed store costs exceeded that contribution.
+
+### 8.4 Day vs Night Contribution Margin
 
 | Metric | Day | Night |
 |---|---:|---:|
-| Contribution Margin per Order | ₹94.88 | -₹24.36 |
+| Contribution Margin per Order | ₹97.17 | -₹22.78 |
 | Business Result | Positive | Negative |
 
-Daytime orders generate a positive contribution margin of ₹94.88 per order.
+Daytime orders generate a positive contribution margin of ₹97.17 per order.
 
-Night orders generate a negative contribution margin of ₹24.36 per order under the stated cost assumptions.
+Night orders generate a negative contribution margin of ₹22.78 per order under the stated cost assumptions.
 
-### 8.4 Hour-wise Night Contribution Margin
+### 8.5 Hour-wise Night Contribution Margin
 
-| Hour (IST) | Delivered Orders | Fully Loaded Contribution per Order |
-|---|---:|---:|
-| 12 AM | 12,281 | -₹24.31 |
-| 1 AM | 8,796 | -₹24.61 |
-| 2 AM | 5,303 | -₹24.06 |
-| 3 AM | 2,963 | -₹24.41 |
-
-Before fixed store costs, contribution ranged from approximately ₹45.63 to ₹46.17 per order.
+| Hour (IST) | Delivered Orders | Contribution Before Store Cost | Fully Loaded Contribution per Order |
+|---|---:|---:|---:|
+| 12 AM | 12,281 | ₹5,99,957.61 | -₹22.63 |
+| 1 AM | 8,796 | ₹4,23,932.93 | -₹23.29 |
+| 2 AM | 5,303 | ₹2,59,490.41 | -₹22.55 |
+| 3 AM | 2,963 | ₹1,45,905.62 | -₹22.24 |
 
 After allocating night-store fixed costs, the contribution becomes negative across all four hours.
 
-### 8.5 Business Interpretation
+The 1 AM period has the most negative fully loaded contribution per order among the four night hours.
+
+### 8.6 Night Contribution Margin by City
+
+| City | Night Orders | Fixed Store Cost | Total Contribution Margin | CM per Order |
+|---|---:|---:|---:|---:|
+| Hyderabad | 5,061 | ₹5,24,400 | -₹2,73,096.17 | -₹53.96 |
+| Gurugram | 5,239 | ₹5,24,400 | -₹2,74,579.95 | -₹52.41 |
+| Mumbai | 8,973 | ₹5,24,400 | -₹93,621.58 | -₹10.43 |
+| Bengaluru | 10,070 | ₹5,24,400 | -₹27,015.72 | -₹2.68 |
+
+Each city has four night-enabled stores. Fixed store costs are allocated according to the number of night-enabled stores in each city.
+
+Hyderabad and Gurugram have the weakest fully loaded night contribution margins. Bengaluru performs relatively better.
+
+### 8.7 Business Interpretation
 
 Late-night demand does not automatically guarantee profitability.
 
@@ -418,8 +453,10 @@ The analysis of night operations (12 AM–4 AM IST) reveals that late-night dema
 - Night average order value is **₹475.08**, compared with ₹575.30 during the day.
 - Night on-time delivery performance is **80.31%**.
 - Night customer repeat rate is **85.72%**.
-- Night contribution margin is **-₹24.36 per order**, compared with ₹94.88 during the day.
-- Hyderabad records the weakest city-level night contribution at -₹54.67 per order.
+- Night contribution margin is **-₹22.78 per order**, compared with ₹97.17 during the day.
+- Total night contribution after fixed store costs is **-₹6,68,313.43**.
+- Night fixed store costs amount to **₹20,97,600** across 16 night-enabled stores and 57 night periods.
+- Hyderabad records the weakest city-level night contribution at -₹53.96 per order.
 - Free delivery increased night order frequency by **14.85%**, but variable contribution per assigned customer decreased by approximately ₹12.48.
 
 ### Financial Assessment
@@ -442,7 +479,7 @@ Continue evaluating night operations rather than expanding them indiscriminately
 
 Prioritise improving contribution margin per order and validate targeted interventions before scaling.
 
-**Conclusion:** Night demand is strong, but profitability must improve before wider expansion is justified.
+**Conclusion:** Night demand is promising, but profitability must improve before wider expansion is justified.
 
 ## 11. AI Usage and Judgment
 
@@ -497,7 +534,9 @@ All important business conclusions were based on executed Python analysis, datas
 
 The Zippto Night Owl analysis shows that late-night delivery has meaningful customer demand and strong repeat behaviour.
 
-However, night orders currently generate a negative fully loaded contribution margin of ₹24.36 per order, compared with a positive daytime contribution margin of ₹94.88.
+However, night orders currently generate a negative fully loaded contribution margin of ₹22.78 per order, compared with a positive daytime contribution margin of ₹97.17.
+
+Across the analysed night periods, night operations generated a total contribution of -₹6,68,313.43 after accounting for ₹20,97,600 in fixed night store costs.
 
 The free-delivery experiment increased order frequency but did not produce a statistically significant conversion improvement and was associated with lower variable contribution per assigned customer.
 
