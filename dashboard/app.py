@@ -3,6 +3,54 @@ import pandas as pd
 import altair as alt
 import matplotlib.pyplot as plt
 import numpy as np
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+orders = pd.read_csv(
+    BASE_DIR / "data" / "processed" / "cleaned_orders.csv"
+)
+experiment = pd.read_csv(
+    BASE_DIR / "data" / "raw" / "experiment_assignment.csv"
+)
+
+orders = orders.merge(
+    experiment[["customer_id", "experiment_group"]],
+    on="customer_id",
+    how="left"
+)
+
+# Create a separate datetime column
+orders["created_at_ist"] = pd.Series(
+    pd.NaT,
+    index=orders.index,
+    dtype="datetime64[ns]"
+)
+
+# Convert app timestamps (IST)
+app_mask = orders["source_system"] == "app"
+
+orders.loc[app_mask, "created_at_ist"] = pd.to_datetime(
+    orders.loc[app_mask, "created_at"],
+    errors="coerce"
+)
+
+# Convert legacy POS timestamps (UTC to IST)
+legacy_mask = orders["source_system"] == "legacy_pos"
+
+legacy_time = pd.to_datetime(
+    orders.loc[legacy_mask, "created_at"],
+    utc=True,
+    errors="coerce"
+)
+
+orders.loc[legacy_mask, "created_at_ist"] = (
+    legacy_time.dt.tz_convert("Asia/Kolkata")
+    .dt.tz_localize(None)
+)
+
+orders = orders.drop(columns=["created_at"])
+orders = orders.rename(columns={"created_at_ist": "created_at"})
 
 # Page configuration
 st.set_page_config(
@@ -10,6 +58,7 @@ st.set_page_config(
     page_icon="🌙",
     layout="wide"
 )
+
 
 # Dashboard title
 st.title("🌙 Zippto Night Owl Analytics")
@@ -20,6 +69,68 @@ st.write(
     "An interactive dashboard to analyze night orders, "
     "delivery performance, contribution margins and customer behavior."
 )
+st.divider()
+st.header("Dashboard Filters")
+
+col1, col2, col3, col4 = st.columns(4)
+
+with col1:
+    selected_city = st.selectbox(
+        "City",
+        ["All"] + sorted(orders["city"].dropna().unique().tolist())
+    )
+
+with col2:
+    selected_hour = st.selectbox(
+        "Hour Band",
+        ["All", "Day", "Night"]
+    )
+
+with col3:
+    orders["week"] = orders["created_at"].dt.to_period("W").astype(str)
+
+    selected_week = st.selectbox(
+        "Week",
+        ["All"] + sorted(orders["week"].dropna().unique().tolist())
+    )
+
+with col4:
+    selected_group = st.selectbox(
+        "Experiment Group",
+        ["All", "control", "free_delivery"]
+    )
+# -----------------------------------------
+# APPLY DASHBOARD FILTERS
+# -----------------------------------------
+
+orders["hour_band"] = np.where(
+    orders["created_at"].dt.hour.between(0, 3),
+    "Night",
+    "Day"
+)
+filtered_orders = orders[
+    orders["created_at"] >= pd.Timestamp("2026-09-28 00:00:00")
+].copy()
+
+if selected_city != "All":
+    filtered_orders = filtered_orders[
+        filtered_orders["city"] == selected_city
+    ]
+
+if selected_hour != "All":
+    filtered_orders = filtered_orders[
+        filtered_orders["hour_band"] == selected_hour
+    ]
+
+if selected_week != "All":
+    filtered_orders = filtered_orders[
+        filtered_orders["week"] == selected_week
+    ]
+
+if selected_group != "All":
+    filtered_orders = filtered_orders[
+        filtered_orders["experiment_group"] == selected_group
+    ]
 
 st.divider()
 
@@ -31,10 +142,44 @@ st.header("Business Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Total Delivered Orders", "316,981")
-col2.metric("Night Order Share", "16.89%")
-col3.metric("Night Average Order Value", "₹475.08")
-col4.metric("Night Contribution Margin", "₹-24.36")
+# Calculate filtered KPI values
+
+delivered = filtered_orders[
+    filtered_orders["status"].astype(str).str.strip().str.upper() == "DELIVERED"
+]
+
+total_delivered = len(delivered)
+test_mask = (
+    delivered["is_test"]
+    .astype(str)
+    .str.strip()
+    .str.lower()
+    .isin(["true", "1", "yes"])
+)
+
+st.write("DEBUG - Delivered test orders:", test_mask.sum())
+st.write("DEBUG - Total rows after launch filter:", len(filtered_orders))
+st.write("DEBUG - Status counts:", filtered_orders["status"].value_counts())
+st.write("DEBUG - Delivered rows:",len(delivered))
+
+night_delivered = delivered[
+    delivered["hour_band"] == "Night"
+]
+
+night_share = (
+    len(night_delivered) / total_delivered * 100
+    if total_delivered > 0 else 0
+)
+
+night_aov = (
+    night_delivered["gmv"].sum() / len(night_delivered)
+    if len(night_delivered) > 0 else 0
+)
+
+col1.metric("Total Delivered Orders", f"{total_delivered:,}")
+col2.metric("Night Order Share", f"{night_share:.2f}%")
+col3.metric("Night Average Order Value", f"₹{night_aov:.2f}")
+col4.metric("Night Contribution Margin", "See unit economics below")
 st.divider()
 
 st.header("Day vs Night Orders")

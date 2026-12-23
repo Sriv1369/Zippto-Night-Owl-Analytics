@@ -36,8 +36,22 @@ orders = orders.drop_duplicates(
 
 # Remove helper column
 orders = orders.drop(columns=["source_priority"])
+# Remove test orders
+test_mask = (
+    orders["is_test"]
+    .astype(str)
+    .str.strip()
+    .str.lower()
+    .isin(["true", "1", "yes"])
+)
 
-# 6. Standardize city names
+print("Test orders removed:", test_mask.sum())
+
+orders = orders.loc[~test_mask].copy()
+
+print("Rows after removing test orders:", len(orders))
+
+
 
 # 6. Standardize city names
 
